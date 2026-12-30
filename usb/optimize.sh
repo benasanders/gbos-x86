@@ -71,6 +71,67 @@ gbos_touchpad_defaults() {
     echo "gbos-touchpad: defaults set:${_set:- none (already set)}" > "${KMSG:-/dev/kmsg}" 2>/dev/null
 }
 # --- end touchpad defaults ---
+# --- touchpad reassert (tested by tools/test_touchpad_defaults.sh) ---
+# Some boots leave libgestures on the login screen's (user 0) pointer curve although InputManager logs the logged-in user's
+# touchpad_pointer_speed on USER_SWITCHED (cursor stays slow until the Settings slider is moved down and up again).
+# Once after login, step the current user's speed one notch and back, matching what the Settings slider does.
+# TOUCHPAD_DEFAULTS=0 turns it off too.
+gbos_wait_login() {
+    _i=0
+    while [ "$(cmd activity get-current-user 2>/dev/null)" = 0 ] && [ $_i -lt "${GBOS_WAIT_LOGIN_MAX:-600}" ]; do
+        sleep "${GBOS_WAIT_LOGIN_SLEEP:-3}"
+        _i=$((_i + 1))
+    done
+    sleep "${GBOS_WAIT_LOGIN_SETTLE:-3}"
+}
+gbos_tp_gain() { dumpsys input 2>/dev/null | sed -n 's/^ *Pointer Accel Curve ([0-9]* reals): \[[^,]*, [^,]*, \([0-9.]*\),.*/\1/p' | head -n 1; }
+gbos_touchpad_reassert() {
+    [ "$(getprop ro.gbos.touchpad_defaults)" = 0 ] && return 0
+    _u=$(cmd activity get-current-user 2>/dev/null)
+    case "$_u" in ''|*[!0-9]*) return 0 ;; esac
+    _s=$(settings get --user "$_u" system touchpad_pointer_speed 2>/dev/null)
+    case "$_s" in ''|null|*[!0-9-]*) return 0 ;; esac
+    _b=$(gbos_tp_gain)
+    if [ "$_s" -gt -7 ]; then _t=$((_s - 1)); else _t=$((_s + 1)); fi
+    settings put --user "$_u" system touchpad_pointer_speed "$_t" 2>/dev/null
+    sleep "${GBOS_TP_REASSERT_SLEEP:-0.5}"
+    settings put --user "$_u" system touchpad_pointer_speed "$_s" 2>/dev/null
+    sleep "${GBOS_TP_REASSERT_SLEEP:-0.5}"
+    echo "gbos-touchpad: reassert user=$_u speed=$_s gain before=${_b:-?} after=$(gbos_tp_gain)" > "${KMSG:-/dev/kmsg}" 2>/dev/null
+}
+# --- end touchpad reassert ---
+# --- default desks (tested by tools/test_touchpad_defaults.sh) ---
+# DEFAULT_DESKS=N (2-9) in gbos.cfg (hook.sh: ro.gbos.default_desks): after login, add empty desks on the built-in display until it
+# has N, through WMShell's own shell command (the same desks the 3-finger-up "+" button makes). Logged as "gbos-desks:".
+gbos_desk_ids() {
+    dumpsys activity service SystemUIService WMShell desktopmode getDeskIds 0 2>/dev/null | tr -s ' \r' '\n\n' | grep -E '^[0-9]+(,[0-9]+)*$' | head -n 1
+}
+gbos_default_desks() {
+    _n=$(getprop ro.gbos.default_desks)
+    case "$_n" in [2-9]) ;; *) return 0 ;; esac
+    _i=0; _ids=$(gbos_desk_ids)
+    while [ -z "$_ids" ] && [ $_i -lt "${GBOS_DESK_WAIT_MAX:-60}" ]; do sleep "${GBOS_DESK_SLEEP:-1}"; _i=$((_i + 1)); _ids=$(gbos_desk_ids); done
+    [ -n "$_ids" ] || { echo "gbos-desks: no default desk after 60 s" > "${KMSG:-/dev/kmsg}" 2>/dev/null; return 0; }
+    _c=$(echo "$_ids" | tr ',' '\n' | wc -l); _made=0
+    while [ "$_c" -lt "$_n" ] && [ $_made -lt 8 ]; do
+        dumpsys activity service SystemUIService WMShell desktopmode createDesk 0 false > /dev/null 2>&1
+        _made=$((_made + 1)); sleep "${GBOS_DESK_SLEEP:-0.5}"
+        _c=$(gbos_desk_ids | tr ',' '\n' | wc -l)
+    done
+    echo "gbos-desks: wanted=$_n now=$_c created=$_made" > "${KMSG:-/dev/kmsg}" 2>/dev/null
+}
+# --- end default desks ---
+# --- desk switch animation (tested by tools/test_touchpad_defaults.sh) ---
+# DESK_ANIM_STIFFNESS=N (300-5000) in gbos.cfg (hook.sh: ro.gbos.desk_anim_stiffness): spring stiffness of WMShell's desk switch
+# slide (Google default 800; higher = quicker). WMShell reads these persist props when SystemUI starts, i.e. from the next boot.
+gbos_desk_anim() {
+    _k=$(getprop ro.gbos.desk_anim_stiffness)
+    case "$_k" in [3-9][0-9][0-9]|[1-4][0-9][0-9][0-9]|5000) ;; *) return 0 ;; esac
+    for _p in lateral_stiffness fade_in_stiffness; do
+        setprop "persist.wm.debug.desktop_transitions.desk_switch.$_p" "$((_k * 1000))" 2>/dev/null
+    done
+}
+# --- end desk switch animation ---
 # --- power save (tested by tools/test_power.sh) ---
 # Opt-in (POWER_SAVE=1 in gbos.cfg -> ro.gbos.power_save=1): sets PCIe ASPM policy to powersupersave and enables PCI/USB runtime PM
 # (power/control=auto), skipping ath11k_pci (hook.sh keeps it on). SYSFS= and KMSG= are only for tests.
@@ -129,6 +190,9 @@ gbos_hybrid_eas() {
 # --- end hybrid eas ---
 if [ "$1" = touchpad ]; then
     gbos_touchpad_defaults
+    gbos_wait_login
+    gbos_touchpad_reassert
+    gbos_default_desks
     exit 0
 fi
 if [ "$1" = cpu ]; then
@@ -150,6 +214,7 @@ else
 fi
 gbos_touchpad_defaults
 gbos_power_save
+gbos_desk_anim
 
 # ==============================================================================
 # 1. LOGGING
