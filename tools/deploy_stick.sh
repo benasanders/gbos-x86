@@ -35,6 +35,9 @@ for d in patched audio installer kmod ksu a11y surface thermal camera display ap
   [ -d "$U/$d" ] || continue
   (cd "$U" && find "$d" -type f ! -name '.DS_Store') | while read -r f; do put "$U/$f" "$f"; done
 done
+if [ -d "$U/localai" ]; then
+  (cd "$U" && find localai -type f ! -name '.DS_Store' ! -name 'api.conf' ! -name 'gpointer.apk' ! -name '*.gguf') | while read -r f; do put "$U/$f" "$f"; done
+fi
 }
 if [ -f "$G/system.manifest" ] && [ $OVERSET = 0 ]; then
   DRY=1 put_all; DRY=0
@@ -61,8 +64,6 @@ if [ -d "$MODS" ]; then
     rm -rf "$G/modules" && cp -R "$U/modules" "$G/modules" && echo "modules/lib/modules/$R/gbos-build-id" >> "$CHANGED"
   fi
 fi
-# the stick's files that this project no longer ships (the removed AI stand-in; the unsigned rotation overlay, now display/)
-[ -d "$G/localai" ] && { printf '  removing localai/\n'; rm -rf "$G/localai"; }
 # gbos/system.manifest names the stick's exact set (docs/system-update.md); after a change it no longer does, and menu 1 would copy a
 # wrong one to the laptop. Remake it with tools/make_system_update.sh manifest if you want the laptop to know its set.
 if [ -s "$CHANGED" ] && [ -f "$G/system.manifest" ]; then printf '  removing system.manifest (it described the stick before this deploy)\n'; rm -f "$G/system.manifest"; fi

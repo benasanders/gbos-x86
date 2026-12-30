@@ -155,6 +155,10 @@ fi
 for _w in Setup-Boot-Menu.bat Restart-to-gbOS86.bat Install-rEFInd-Theme.bat; do [ -f "$U/$_w" ] && cp "$U/$_w" "$STAGE/gbos/$_w"; done
 [ -d "$U/refind" ] && cp -r "$U/refind" "$STAGE/gbos/"
 for d in firmware patched audio installer kmod modules surface ksu thermal display ipu7hal; do cp -R "$U/$d" "$G/$d"; done
+if [ -f "$U/localai/localai.apk" ]; then
+  cp -R "$U/localai" "$G/localai"
+  rm -f "$G/localai/gpointer.apk" "$G/localai/api.conf" "$G/localai"/*.gguf
+fi
 # Stage0 screen reader (Speakup + espeakup, usb/a11y/, filled by tools/fetch_a11y_tools.sh): only used when booting the stick.
 [ -d "$U/a11y/bin" ] && cp -R "$U/a11y" "$G/a11y"
 # Bundled third-party APKs (usb/apps/*.apk, installed by hook.sh at boot_completed): optional.
