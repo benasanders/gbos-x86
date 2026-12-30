@@ -1480,6 +1480,12 @@ fi
   else
     SURFACESTART="# gbos: no DMI-approved camera bridge or Surface sleep guard"
   fi
+  GBOS_DESK_SWIPE_START=
+  case "${DESK_SWIPE:-0}" in
+    1|natural|traditional)
+      [ -f "$G/installer/bin/desk-swipe.sh" ] && [ -f "$G/installer/bin/desk_swipe_daemon" ] &&
+        GBOS_DESK_SWIPE_START="    start gbos_desk_swipe" ;;
+  esac
   # IPTSD creates a virtual device with INPUT_PROP_DIRECT. Give Android an explicit built-in touchscreen
   # IDC before InputReader starts; init's copy builtin rejects files sourced from the stick's vfat mount.
   GBOS_IPTS_IDC_START=
@@ -1781,6 +1787,7 @@ $GBOS_KVM_TRACE_STOP
     $TRUSTYSTOP
 $SKIPSETUP_START
     start gbos_optimize
+    start gbos_touchpad
     start gbos_powerdiag
     start gbos_sensordiag
 $GBOS_SLEEPDIAG_START
@@ -1798,6 +1805,7 @@ $GBOS_CAMERA_CAPTURE_START
     start gbos_talkback
     start gbos_iptsd
     $SURFACESTART
+$GBOS_DESK_SWIPE_START
     start gbos_wmsize
 $GBOS_DEBUG_DIAGNOSTIC_START
     start gbos_ksu
@@ -1817,6 +1825,14 @@ service gbos_optimize /system/bin/sh /postinstall/gbos/optimize.sh
     group root
     seclabel u:r:shell:s0
     oneshot
+
+# Optional 4-finger horizontal touchpad desk-switching daemon (DESK_SWIPE=1|natural|traditional in gbos.cfg)
+service gbos_desk_swipe /system/bin/sh /postinstall/gbos/installer/bin/desk-swipe.sh
+    user root
+    group root
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
 
 # Touchpad desktop defaults (optimize.sh touchpad): again once the first real user's storage is unlocked, for a user made after boot.
 service gbos_touchpad /system/bin/sh /postinstall/gbos/optimize.sh touchpad
@@ -2179,6 +2195,10 @@ esac
   [ "${POWER_SAVE:-0}" = 1 ] && echo "ro.gbos.power_save=1"
   # Read by optimize.sh (gbos_touchpad_defaults): TOUCHPAD_DEFAULTS=0 keeps Google's touchpad defaults.
   [ "${TOUCHPAD_DEFAULTS:-1}" = 0 ] && echo "ro.gbos.touchpad_defaults=0"
+  # Read by optimize.sh (gbos_default_desks, gbos_desk_anim) and desk-swipe.sh (gbos_desk_swipe).
+  case "${DEFAULT_DESKS:-}" in [2-9]) echo "ro.gbos.default_desks=$DEFAULT_DESKS" ;; esac
+  case "${DESK_ANIM_STIFFNESS:-}" in [3-9][0-9][0-9]|[1-4][0-9][0-9][0-9]|5000) echo "ro.gbos.desk_anim_stiffness=$DESK_ANIM_STIFFNESS" ;; esac
+  case "${DESK_SWIPE:-0}" in 1|natural|traditional) echo "ro.gbos.desk_swipe=$DESK_SWIPE" ;; esac
   if [ "$GPU_SW" = 1 ]; then
     echo "ro.surface_flinger.supports_background_blur=0"
     # Read by optimize.sh: animations and window blur are only switched off while the CPU composites (hardware GPUs keep Google's defaults).
