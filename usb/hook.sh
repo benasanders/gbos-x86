@@ -1718,6 +1718,7 @@ gbos_has_ipu7() {
   fi
   IDCRC=
   if [ "${TOUCHPAD_FLICK:-1}" != 0 ] || [ -n "${TOUCHPAD_POINT_SCALE:-}" ] || [ -n "${TOUCHPAD_SCROLL_SCALE:-}" ]; then
+    mkdir -m 0700 /dev/gbos-idc 2>/dev/null || true
     for tp in $(gbos_touchpads); do
       IDCN=Vendor_${tp%:*}_Product_${tp#*:}.idc
       {
@@ -1725,11 +1726,11 @@ gbos_has_ipu7() {
         [ "${TOUCHPAD_FLICK:-1}" != 0 ] && printf 'gestureProp.Drumroll_Suppression_Enable = 0\ngestureProp.Change_Timeout = 0.02\n'
         case "${TOUCHPAD_POINT_SCALE:-}" in ''|1|1.0) ;; [0-9]*) printf 'gestureProp.Point_X_Out_Scale = %s\ngestureProp.Point_Y_Out_Scale = %s\n' "$TOUCHPAD_POINT_SCALE" "$TOUCHPAD_POINT_SCALE";; esac
         case "${TOUCHPAD_SCROLL_SCALE:-}" in ''|1|1.0) ;; [0-9]*) printf 'gestureProp.Scroll_X_Out_Scale = %s\ngestureProp.Scroll_Y_Out_Scale = %s\n' "$TOUCHPAD_SCROLL_SCALE" "$TOUCHPAD_SCROLL_SCALE";; esac
-      } > $L/$IDCN \
+      } > $L/$IDCN && cp -f $L/$IDCN /dev/gbos-idc/$IDCN && chmod 0600 /dev/gbos-idc/$IDCN && chown 0:0 /dev/gbos-idc/$IDCN \
         && IDCRC="$IDCRC
-    copy /postinstall/gbos/logs/boot-$N/$IDCN /data/system/devices/idc/$IDCN
+    copy /dev/gbos-idc/$IDCN /data/system/devices/idc/$IDCN
     chown system system /data/system/devices/idc/$IDCN
-    chmod 0644 /data/system/devices/idc/$IDCN" && log "hook: touchpad $tp: IDC with Change_Timeout=0.02 queued (point=${TOUCHPAD_POINT_SCALE:-1.0} scroll=${TOUCHPAD_SCROLL_SCALE:-1.0})"
+    chmod 0644 /data/system/devices/idc/$IDCN" && log "hook: touchpad $tp: IDC queued via /dev/gbos-idc (point=${TOUCHPAD_POINT_SCALE:-1.0} scroll=${TOUCHPAD_SCROLL_SCALE:-1.0})"
     done
     if [ -f $G/surface/Vendor_045e_Product_0c9f.idc ]; then
       IDCRC="$IDCRC
