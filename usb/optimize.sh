@@ -132,6 +132,34 @@ gbos_desk_anim() {
     done
 }
 # --- end desk switch animation ---
+# --- sound defaults (tested by tools/test_sound_defaults.sh) ---
+# Google's lapis build sets config_show_notification_sound_preference=true (FrameworkDesktopOverlay), making
+# AudioService$SettingsObserver read Settings.System.notification_sound_enabled with default 0 (RINGER_MODE_SILENT)
+# on login/settings changes, while SettingsGoogle omits the notification_sound_enabled switch from sound_settings.xml
+# and hides the Ring volume slider on non-voice hardware — leaving STREAM_NOTIFICATION muted ("Unavailable because
+# ring is muted"). Seed notification_sound_enabled=1 when unset, disable the one-way Power+VolUp hush shortcut on
+# non-voice hardware, and restore NORMAL ringer mode when DND is off and notification_sound_enabled=1.
+gbos_sound_defaults() {
+    [ "$(getprop ro.voice.capable 2>/dev/null)" = true ] && return 0
+    _set=
+    for _u in $(pm list users 2>/dev/null | sed -n 's/.*UserInfo{\([0-9]*\):.*/\1/p'); do
+        if [ "$(settings get --user "$_u" system notification_sound_enabled 2>/dev/null)" = null ]; then
+            settings put --user "$_u" system notification_sound_enabled 1 2>/dev/null && _set="$_set $_u:notification_sound_enabled"
+        fi
+        if [ "$(settings get --user "$_u" secure volume_hush_gesture 2>/dev/null)" != 0 ]; then
+            settings put --user "$_u" secure volume_hush_gesture 0 2>/dev/null && _set="$_set $_u:volume_hush_gesture=0"
+        fi
+    done
+    _cu=$(cmd activity get-current-user 2>/dev/null)
+    case "$_cu" in ''|*[!0-9]*) _cu=0 ;; esac
+    if [ "$(settings get --user "$_cu" system notification_sound_enabled 2>/dev/null)" = 1 ] \
+        && [ "$(settings get global zen_mode 2>/dev/null)" = 0 ] \
+        && [ "$(settings get global mode_ringer 2>/dev/null)" != 2 ]; then
+        cmd audio set-ringer-mode NORMAL >/dev/null 2>&1 && _set="$_set ringer=NORMAL"
+    fi
+    echo "gbos-sound: defaults set:${_set:- none (already set)}" > "${KMSG:-/dev/kmsg}" 2>/dev/null
+}
+# --- end sound defaults ---
 # --- power save (tested by tools/test_power.sh) ---
 # Opt-in (POWER_SAVE=1 in gbos.cfg -> ro.gbos.power_save=1): sets PCIe ASPM policy to powersupersave and enables PCI/USB runtime PM
 # (power/control=auto), skipping ath11k_pci (hook.sh keeps it on). SYSFS= and KMSG= are only for tests.
@@ -190,7 +218,9 @@ gbos_hybrid_eas() {
 # --- end hybrid eas ---
 if [ "$1" = touchpad ]; then
     gbos_touchpad_defaults
+    gbos_sound_defaults
     gbos_wait_login
+    gbos_sound_defaults
     gbos_touchpad_reassert
     gbos_default_desks
     exit 0
@@ -213,6 +243,7 @@ else
     gbos_cpu_power guard
 fi
 gbos_touchpad_defaults
+gbos_sound_defaults
 gbos_power_save
 gbos_desk_anim
 
