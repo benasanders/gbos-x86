@@ -103,3 +103,4 @@ ov5678_lsc.txt
 *.keystore
 *.jks
 ovroot.tar.gz
+builder-app/target/
