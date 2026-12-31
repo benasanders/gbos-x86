@@ -63,9 +63,9 @@ dumpsys() {
   fi
 }
 
-reset; PROP_TPD=; CUR_USER=0; echo 3 > "$T/s/0.touchpad_pointer_speed"
+reset; PROP_TPD=; CUR_USER=10; echo 3 > "$T/s/10.touchpad_pointer_speed"; echo 0 > "$T/s/10.touchpad_tap_to_click"
 GBOS_TP_REASSERT_SLEEP=0 gbos_touchpad_reassert
-check "reassert steps user pointer speed and restores it" '[ "$(val 0 touchpad_pointer_speed)" = 3 ] && grep -q "^gbos-touchpad: reassert user=0 speed=3 gain before=3.500000 after=3.500000$" "$KMSG"'
+check "reassert steps user pointer speed, restores it, and mirrors tap-to-click to user 0" '[ "$(val 10 touchpad_pointer_speed)" = 3 ] && [ "$(val 0 touchpad_tap_to_click)" = 0 ] && grep -q "^gbos-touchpad: reassert user=10 speed=3 gain before=3.500000 after=3.500000$" "$KMSG"'
 reset; PROP_TPD=0; echo 3 > "$T/s/0.touchpad_pointer_speed"
 GBOS_TP_REASSERT_SLEEP=0 gbos_touchpad_reassert
 check "TOUCHPAD_DEFAULTS=0 skips reassert" '[ ! -e "$KMSG" ]'

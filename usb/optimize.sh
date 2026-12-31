@@ -89,6 +89,13 @@ gbos_touchpad_reassert() {
     [ "$(getprop ro.gbos.touchpad_defaults)" = 0 ] && return 0
     _u=$(cmd activity get-current-user 2>/dev/null)
     case "$_u" in ''|*[!0-9]*) return 0 ;; esac
+    if [ "$_u" != 0 ]; then
+        _ttc=$(settings get --user "$_u" system touchpad_tap_to_click 2>/dev/null)
+        case "$_ttc" in 0|1)
+            [ "$(settings get --user 0 system touchpad_tap_to_click 2>/dev/null)" = "$_ttc" ] \
+                || settings put --user 0 system touchpad_tap_to_click "$_ttc" 2>/dev/null ;;
+        esac
+    fi
     _s=$(settings get --user "$_u" system touchpad_pointer_speed 2>/dev/null)
     case "$_s" in ''|null|*[!0-9-]*) return 0 ;; esac
     _b=$(gbos_tp_gain)
@@ -162,7 +169,9 @@ gbos_sound_defaults() {
 # --- end sound defaults ---
 # --- power save (tested by tools/test_power.sh) ---
 # Opt-in (POWER_SAVE=1 in gbos.cfg -> ro.gbos.power_save=1): sets PCIe ASPM policy to powersupersave and enables PCI/USB runtime PM
-# (power/control=auto), skipping ath11k_pci (hook.sh keeps it on). SYSFS= and KMSG= are only for tests.
+# (power/control=auto), skipping ath11k_pci (hook.sh keeps it on) and intel-lpss / i2c_designware_pci (Linux forbids PCI D3hot runtime
+# PM on Intel LPSS I2C parents while child i2c_designware clock-gates in D0; forcing LPSS PCI D3hot corrupts wake-up I2C-HID packets
+# and triggers phantom BTN_LEFT clicks on haptic touchpads such as ELAN 04F3:31D1). SYSFS= and KMSG= are only for tests.
 gbos_power_save() {
     [ "${POWER_SAVE_FORCE:-$(getprop ro.gbos.power_save 2>/dev/null)}" = 1 ] || return 0
     _sys=${SYSFS:-/sys}
@@ -180,7 +189,7 @@ gbos_power_save() {
         [ -w "$_d/power/control" ] || continue
         _drv=$(readlink "$_d/driver" 2>/dev/null)
         case "${_drv##*/}" in
-            ath11k_pci) _skip=$((_skip + 1)); continue ;;
+            ath11k_pci|intel-lpss|i2c_designware_pci) _skip=$((_skip + 1)); continue ;;
         esac
         echo auto > "$_d/power/control" 2>/dev/null && _pci=$((_pci + 1))
     done

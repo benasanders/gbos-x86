@@ -163,13 +163,16 @@ mkpm() {
   rm -rf "$T/sys" "$KMSG"
   mkdir -p "$T/sys/module/pcie_aspm/parameters" \
            "$T/sys/bus/pci/devices/0000:00:02.0/power" \
+           "$T/sys/bus/pci/devices/0000:00:15.2/power" \
            "$T/sys/bus/pci/devices/0000:01:00.0/power" \
-           "$T/sys/bus/pci/drivers/xe" "$T/sys/bus/pci/drivers/ath11k_pci" \
+           "$T/sys/bus/pci/drivers/xe" "$T/sys/bus/pci/drivers/intel-lpss" "$T/sys/bus/pci/drivers/ath11k_pci" \
            "$T/sys/bus/usb/devices/3-2/power"
   echo default > "$T/sys/module/pcie_aspm/parameters/policy"
   echo on > "$T/sys/bus/pci/devices/0000:00:02.0/power/control"
+  echo on > "$T/sys/bus/pci/devices/0000:00:15.2/power/control"
   echo on > "$T/sys/bus/pci/devices/0000:01:00.0/power/control"
   ln -s ../../../drivers/xe "$T/sys/bus/pci/devices/0000:00:02.0/driver"
+  ln -s ../../../drivers/intel-lpss "$T/sys/bus/pci/devices/0000:00:15.2/driver"
   ln -s ../../../drivers/ath11k_pci "$T/sys/bus/pci/devices/0000:01:00.0/driver"
   echo on > "$T/sys/bus/usb/devices/3-2/power/control"
   SYSFS=$T/sys
@@ -180,10 +183,11 @@ mkpm; POWER_SAVE_FORCE=0 gbos_power_save
 mkpm; POWER_SAVE_FORCE=1 gbos_power_save
 [ "$(cat "$T/sys/module/pcie_aspm/parameters/policy")" = powersupersave ] \
   && [ "$(cat "$T/sys/bus/pci/devices/0000:00:02.0/power/control")" = auto ] \
+  && [ "$(cat "$T/sys/bus/pci/devices/0000:00:15.2/power/control")" = on ] \
   && [ "$(cat "$T/sys/bus/pci/devices/0000:01:00.0/power/control")" = on ] \
   && [ "$(cat "$T/sys/bus/usb/devices/3-2/power/control")" = auto ] \
-  && grep -q '^gbos-power-save: aspm=powersupersave pci_auto=1 usb_auto=1 skipped=1$' "$KMSG" \
-  && ok "power_save=1: powersupersave, PCI/USB auto, ath11k_pci skipped" || bad "power_save=1: $(cat "$KMSG" 2>/dev/null)"
+  && grep -q '^gbos-power-save: aspm=powersupersave pci_auto=1 usb_auto=1 skipped=2$' "$KMSG" \
+  && ok "power_save=1: powersupersave, PCI/USB auto, ath11k_pci + intel-lpss skipped" || bad "power_save=1: $(cat "$KMSG" 2>/dev/null)"
 grep -q 'echo "ro.gbos.power_save=1"' "$U/hook.sh" && grep -q 'getprop ro.gbos.power_save' "$U/optimize.sh" \
   && ok "ro.gbos.power_save: written by hook.sh, read by optimize.sh" || bad "ro.gbos.power_save wiring"
 

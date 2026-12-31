@@ -3017,24 +3017,39 @@ gbos_vold_boot_disk() { # STICK DEV
   case $gv_sys in */usb*) echo "$2";; esac
   return 0
 }
-# $1 = fstab, $2 = 1 keeps vold's USB rule (the GBOS stick is hidden from it), $3 = 1 when the machine has a built-in eMMC disk.
+# Prints /dev/block/<kname> when /new/data is backed by a real block device (partition or loop image), or nothing on tmpfs (live mode).
+# PROC_MOUNTS= and SYS= are only for tests.
+gbos_stage0_data_blk() {
+  _db_src=$(awk '$2=="/new/data"{print $1; exit}' "${PROC_MOUNTS:-/proc/mounts}" 2>/dev/null)
+  case "$_db_src" in /dev/*) _db_k=${_db_src##*/} ;; *) return 0 ;; esac
+  case "$_db_k" in ''|*[!A-Za-z0-9._-]*) return 0 ;; esac
+  [ -e "${SYS:-/sys}/class/block/$_db_k" ] && echo "/dev/block/$_db_k"
+  return 0
+}
+# $1 = fstab, $2 = 1 keeps vold's USB rule (the GBOS stick is hidden from it), $3 = 1 when the machine has a built-in eMMC disk,
+# $4 = /dev/block/<kname> for /data when stage0 mounted a block-backed /new/data: vold's VolumeManager::getStorageSize() (Settings >
+# Storage) requires dirname(realpath(blk_device)) == "/dev/block" and /sys/block/<disk>/size, while first_stage_mount makes second-stage
+# init's mount_all skip re-mounting /data and drops wait/check/formattable/fileencryption/checkpoint. Empty $4 (live tmpfs) keeps the
+# >16-char LABEL fallback.
 # Google's fstab also gives vold a second NVMe drive (nvme[1-9]: a Googlebook's expansion slot) and every MMC host (SD slot and
 # eMMC). On a PC those are internal disks (Windows, data), which vold would mount read-write or offer to format: the NVMe rule always
 # goes, the MMC one when an eMMC disk is present (SD card readers keep working on other machines). Idea from alesimula/project-churro.
 gbos_stage0_fstab_overlay() {
   _fo_mmc='/^[^#]*mmc_host[^[:space:]]*[[:space:]].*voldmanaged=/d'
   [ "${3:-0}" = 1 ] || _fo_mmc='/^#gbos-never-matches#/d'
+  _fo_data='s#^/dev/block/by-name/userdata[[:space:]][[:space:]]*#LABEL=gbos-data-mounted-by-stage0 #'
+  [ -n "${4:-}" ] && _fo_data="s#^/dev/block/by-name/userdata[[:space:]][[:space:]]*\(/data[[:space:]][^[:space:]]*[[:space:]][^[:space:]]*\)[[:space:]].*#$4 \1 first_stage_mount,quota,reservedsize=128M#"
   if [ "${2:-0}" = 1 ]; then
     sed \
       -e '/^[^#]*\/nvme\/nvme\[1-9\][^[:space:]]*[[:space:]].*voldmanaged=/d' \
       -e "$_fo_mmc" \
-      -e 's#^/dev/block/by-name/userdata[[:space:]][[:space:]]*#LABEL=gbos-data-mounted-by-stage0 #' "$1"
+      -e "$_fo_data" "$1"
   else
     sed \
       -e '/voldmanaged=usb/d' \
       -e '/^[^#]*\/nvme\/nvme\[1-9\][^[:space:]]*[[:space:]].*voldmanaged=/d' \
       -e "$_fo_mmc" \
-      -e 's#^/dev/block/by-name/userdata[[:space:]][[:space:]]*#LABEL=gbos-data-mounted-by-stage0 #' "$1"
+      -e "$_fo_data" "$1"
   fi
 }
 # 1 when a built-in eMMC disk is present (an MMC card of type "MMC"; SD cards say "SD"). SYS= is only for tests.
@@ -3050,10 +3065,11 @@ VOLD_BOOT_DISK=$(gbos_vold_boot_disk "${STICK:-}" "${DEV:-}")
 if gbos_hide_boot_usb_from_vold "$VOLD_BOOT_DISK"; then VOLD_USB_OK=1; fi
 FSTAB_OVERLAY_OK=0
 GBOS_EMMC=$(gbos_has_emmc)
-if gbos_stage0_fstab_overlay "$F" "$VOLD_USB_OK" "$GBOS_EMMC" > /tmp/fstab.android-desktop; then
+GBOS_DATA_BLK=$(gbos_stage0_data_blk)
+if gbos_stage0_fstab_overlay "$F" "$VOLD_USB_OK" "$GBOS_EMMC" "$GBOS_DATA_BLK" > /tmp/fstab.android-desktop; then
   log "hook: vold: second-NVMe rule removed$([ "$GBOS_EMMC" = 1 ] && echo ', MMC rule removed (built-in eMMC disk present)' || echo ', MMC/SD rule kept (no eMMC disk)')"
-  if grep -q '^LABEL=gbos-data-mounted-by-stage0 /data ' /tmp/fstab.android-desktop; then
-    log "hook: duplicate userdata wait skipped (stage0 already mounted /data)"
+  if grep -q -E '^(LABEL=gbos-data-mounted-by-stage0|/dev/block/[^[:space:]]+) /data ' /tmp/fstab.android-desktop; then
+    log "hook: duplicate userdata wait skipped (stage0 already mounted /data${GBOS_DATA_BLK:+ on $GBOS_DATA_BLK})"
   else
     log "hook: userdata wait skip NOT applied (fstab entry changed)"
   fi
