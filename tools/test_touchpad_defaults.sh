@@ -80,4 +80,7 @@ check "DEFAULT_DESKS unset creates no extra desks" '[ ! -e "$KMSG" ]'
 rm -f "$T/props"; PROP_ANIM=1500; gbos_desk_anim
 check "DESK_ANIM_STIFFNESS=1500 sets lateral and fade_in stiffness to 1500000" 'grep -qx "persist.wm.debug.desktop_transitions.desk_switch.lateral_stiffness=1500000" "$T/props" && grep -qx "persist.wm.debug.desktop_transitions.desk_switch.fade_in_stiffness=1500000" "$T/props"'
 
+check "hook.sh writes Point_{X,Y}_Out_Scale and Scroll_{X,Y}_Out_Scale into touchpad IDC" 'grep -q "gestureProp.Point_X_Out_Scale" "$U/hook.sh" && grep -q "gestureProp.Scroll_X_Out_Scale" "$U/hook.sh"'
+check "patch_inputflinger_scroll binary is present and executable" '[ -x "$U/installer/bin/patch_inputflinger_scroll" ]'
+
 [ "$fails" = 0 ] && echo TOUCHPAD_DEFAULTS_TEST_PASS || { echo "$fails check(s) failed"; exit 1; }
