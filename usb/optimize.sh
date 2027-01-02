@@ -110,6 +110,11 @@ gbos_sound_defaults() {
 gbos_power_save() {
     [ "${POWER_SAVE_FORCE:-$(getprop ro.gbos.power_save 2>/dev/null)}" = 1 ] || return 0
     _sys=${SYSFS:-/sys}
+    _proc=${PROCFS:-/proc}
+    if [ -n "${PROCFS:-}" ] || [ -z "${SYSFS:-}" ]; then
+        [ -w "$_proc/sys/kernel/nmi_watchdog" ] && echo 0 > "$_proc/sys/kernel/nmi_watchdog" 2>/dev/null
+        [ -w "$_proc/sys/vm/dirty_writeback_centisecs" ] && echo "${DIRTY_WRITEBACK_CS:-1500}" > "$_proc/sys/vm/dirty_writeback_centisecs" 2>/dev/null
+    fi
     _aspm=unchanged
     _ap="$_sys/module/pcie_aspm/parameters/policy"
     if [ -w "$_ap" ]; then

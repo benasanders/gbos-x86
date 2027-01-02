@@ -122,7 +122,18 @@ int main(int argc, char** argv) {
           std::isnan(z[0].hot[kEmergency]) && z[0].hot[kShutdown] == 97);
     CHECK(z.size() == 1 && z[0].severity == kSevere);
 
-    // 5. Classification of typical sysfs names.
+    // 5. Linux 6.x unarmed DPTF trips report THERMAL_TEMP_INVALID (-274000): must be ignored, not lock severity at LIGHT.
+    Fresh();
+    Put("thermal_zone0/type", "SEN1");
+    Put("thermal_zone0/temp", "35000");
+    Put("thermal_zone0/trip_point_0_type", "passive");
+    Put("thermal_zone0/trip_point_0_temp", "-274000");
+    Put("thermal_zone0/trip_point_1_type", "critical");
+    Put("thermal_zone0/trip_point_1_temp", "105000");
+    z = ReadZones(root);
+    CHECK(z.size() == 1 && z[0].severity == kNone && z[0].hot[kLight] == 80 && z[0].hot[kShutdown] == 105);
+
+    // 6. Classification of typical sysfs names.
     CHECK(ClassifyZone("x86_pkg_temp") == kCpu && ClassifyZone("TCPU") == kCpu);
     CHECK(ClassifyZone("BAT0") == kBattery && ClassifyZone("CHRG") == kBattery);
     CHECK(ClassifyZone("nvme") == kUnknown && ClassifyZone("TMEM") == kUnknown);

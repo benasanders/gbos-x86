@@ -153,6 +153,12 @@ else
 fi
 if [ -n "${GBOS_SENSOR_PAYLOAD:-}" ]; then
   sh "$ROOT/sensors/trogdor/image_payload.sh" stage "$GBOS_SENSOR_PAYLOAD" "$G"
+elif [ -d "$U/sensors" ]; then
+  cp -R "$U/sensors" "$G/sensors"
+fi
+if [ -f "$U/localai/localai.apk" ]; then
+  cp -R "$U/localai" "$G/localai"
+  rm -f "$G/localai/gpointer.apk" "$G/localai/api.conf" "$G/localai"/*.gguf
 fi
 for _w in Setup-Boot-Menu.bat Restart-to-gbOS86.bat Install-rEFInd-Theme.bat; do [ -f "$U/$_w" ] && cp "$U/$_w" "$STAGE/gbos/$_w"; done
 [ -d "$U/refind" ] && cp -r "$U/refind" "$STAGE/gbos/"

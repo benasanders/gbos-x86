@@ -76,6 +76,8 @@ void FillThresholds(const std::string& dir, int type, float hot[kSeverityCount])
         std::string ttype;
         long long mdeg;
         if (!ReadFile(base + "_type", &ttype) || !ReadInt(base + "_temp", &mdeg)) continue;
+        // Linux 6.x reports disabled/unarmed ACPI DPTF trip points as THERMAL_TEMP_INVALID (-274000 mdegC).
+        if (mdeg <= 0) continue;
         float c = static_cast<float>(mdeg) / 1000.0f;
         float* slot = ttype == "passive" ? &passive : ttype == "hot" ? &hot_trip
                     : ttype == "critical" ? &critical : nullptr;

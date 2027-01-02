@@ -164,7 +164,7 @@ SensorsSubHal::SensorsSubHal() : mCallback(nullptr), mNextHandle(1) {
     } else {
         ALOGE("SensorsSubHal: load_iio_devices returned error %d", err);
     }
-    if (latitude7320_profile) {
+    {
         light_sensor_data light;
         if (find_light_sensor(DEFAULT_IIO_DIR, &light) == 0) {
             const int32_t handle = mNextHandle++;

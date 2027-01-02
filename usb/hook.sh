@@ -381,6 +381,65 @@ gbos_settings_updater_entry() {
 }
 gbos_settings_updater_entry
 
+# Generic HID-IIO ambient light sensor ("als") + adaptive brightness RRO for non-Latitude-7320 laptops
+# (e.g. Intel ISH hid_sensor_als exposing /sys/bus/iio/devices/iio:device*/in_illuminance_raw).
+# Bind-mounts gbos/sensors/android.hardware.sensors@2.1-trogdor-subhal.so over the stock CrosEC-only
+# Desktop-IIO-Subhal.so (already listed in /vendor/etc/sensors/hals.conf) from /dev/.gbos-sensors
+# (persisting across switch_root without needing an early /vendor overlayfs) and stages
+# gbos-latitude7320-brightness.apk (config_automatic_brightness_available=true) in /vendor/overlay.
+gbos_enable_hid_als_sensors() {
+  GBOS_ALS_AVAILABLE=0
+  if [ "${GBOS_SENSOR_HAL_SELECTED:-0}" = 1 ]; then
+    GBOS_ALS_AVAILABLE=1
+    return 0
+  fi
+  [ "${SENSOR_HAL:-1}" = 0 ] && { log "hook: HID-IIO ALS skipped (SENSOR_HAL=0)"; return 0; }
+  [ "${ADAPTIVE_BRIGHTNESS:-1}" = 0 ] && { log "hook: HID-IIO ALS skipped (ADAPTIVE_BRIGHTNESS=0)"; return 0; }
+  _als_sys=${SYSFS:-/sys}
+  _als_root=${NEWROOT:-/new}
+  _als_dev=
+  for _als_iio in "$_als_sys"/bus/iio/devices/iio:device*; do
+    if [ -f "$_als_iio/in_illuminance_raw" ] || [ -f "$_als_iio/in_illuminance_input" ]; then
+      _als_dev=${_als_iio##*/}; break
+    fi
+  done
+  [ -n "$_als_dev" ] || return 0
+  _als_src=$G/sensors/android.hardware.sensors@2.1-trogdor-subhal.so
+  _als_dst=$_als_root/vendor/lib64/android.hardware.sensors@2.1-Desktop-IIO-Subhal.so
+  if [ ! -s "$_als_src" ] || [ ! -f "$_als_dst" ]; then
+    log "hook: HID-IIO ALS ($_als_dev) found, but sub-HAL missing ($_als_src or $_als_dst)"
+    return 0
+  fi
+  _als_stage=${GBOS_SENSOR_STAGE_DIR:-/dev/.gbos-sensors}
+  if ! mkdir -p "$_als_stage" ||
+     ! cp -f "$_als_src" "$_als_stage/android.hardware.sensors@2.1-trogdor-subhal.so" ||
+     ! chmod 0644 "$_als_stage/android.hardware.sensors@2.1-trogdor-subhal.so" ||
+     ! mount --bind "$_als_stage/android.hardware.sensors@2.1-trogdor-subhal.so" "$_als_dst"; then
+    log "hook: HID-IIO ALS ($_als_dev): bind-mount over Desktop-IIO-Subhal.so FAILED"
+    return 1
+  fi
+  GBOS_SENSOR_HAL_SELECTED=1
+  GBOS_ALS_AVAILABLE=1
+  _als_ov_dir=$_als_root/vendor/overlay
+  _als_ov_apk=gbos-latitude7320-brightness.apk
+  _als_ov_src=$G/display/$_als_ov_apk
+  if [ -s "$_als_ov_src" ] && ! cmp -s "$_als_ov_src" "$_als_ov_dir/$_als_ov_apk" 2>/dev/null; then
+    if ! { cp "$_als_ov_src" "$_als_ov_dir/$_als_ov_apk.part" 2>/dev/null && mv -f "$_als_ov_dir/$_als_ov_apk.part" "$_als_ov_dir/$_als_ov_apk"; }; then
+      rm -f "$_als_ov_dir/$_als_ov_apk.part" 2>/dev/null
+      if mkdir -p /tmp/vovl_als && mount --bind "$_als_ov_dir" /tmp/vovl_als && mount -t tmpfs -o mode=0755 tmpfs "$_als_ov_dir"; then
+        for _als_f in /tmp/vovl_als/*; do
+          [ -f "$_als_f" ] || continue
+          touch "$_als_ov_dir/${_als_f##*/}" && mount --bind "$_als_f" "$_als_ov_dir/${_als_f##*/}" || true
+        done
+        cp "$_als_ov_src" "$_als_ov_dir/$_als_ov_apk" || true
+      fi
+    fi
+    [ -f "$_als_ov_dir/$_als_ov_apk" ] && chmod 0644 "$_als_ov_dir/$_als_ov_apk"
+  fi
+  log "hook: HID-IIO ambient light sensor ($_als_dev) enabled (sub-HAL bound + adaptive brightness overlay staged)"
+}
+gbos_enable_hid_als_sensors
+
 # ChromeOS EC accelerometers (cros-ec-accel* via IIO_CROS_EC_SENSORS): Google's stock Desktop-IIO-Subhal
 # handles them natively, but Lapis sets config_supportAutoRotation=false by default. Stage the signed static
 # rotation-policy RRO into /vendor/overlay and mark GBOS_SENSOR_ROTATION_POLICY_SELECTED=1 so tablet_mode.sh
@@ -1218,7 +1277,7 @@ gbos_hdr_resolve_nits() {
   echo "$_hrn_mx $_hrn_fa $_hrn_src"
 }
 gbos_hdr_displayconfig_xml() {
-  awk -v mx="${1:-530.095}" -v fa="${2:-400.0}" 'BEGIN {
+  awk -v mx="${1:-530.095}" -v fa="${2:-400.0}" -v als="${3:-0}" 'BEGIN {
     if (mx <= 100.0) mx = 530.095
     if (fa <= 50.0 || fa >= mx * 0.95) fa = mx * 0.75458
     tp = fa / mx
@@ -1247,6 +1306,33 @@ gbos_hdr_displayconfig_xml() {
     printf "            <point>\n                <sdrNits>%.1f</sdrNits>\n                <hdrRatio>%.5f</hdrRatio>\n            </point>\n", fa, r3
     printf "        </sdrHdrRatioMap>\n"
     printf "    </highBrightnessMode>\n"
+    if (als + 0 == 1) {
+      printf "    <autoBrightness enabled=\"true\">\n"
+      printf "        <brighteningLightDebounceMillis>4000</brighteningLightDebounceMillis>\n"
+      printf "        <darkeningLightDebounceMillis>8000</darkeningLightDebounceMillis>\n"
+      printf "        <brighteningLightDebounceIdleMillis>4000</brighteningLightDebounceIdleMillis>\n"
+      printf "        <darkeningLightDebounceIdleMillis>8000</darkeningLightDebounceIdleMillis>\n"
+      printf "        <luxToBrightnessMapping>\n"
+      printf "            <mode>default</mode>\n"
+      printf "            <setting>normal</setting>\n"
+      printf "            <map>\n"
+      printf "                <point><first>0</first><second>%.4f</second></point>\n", 0.0065 * tp
+      printf "                <point><first>5</first><second>%.4f</second></point>\n", 0.0208 * tp
+      printf "                <point><first>25</first><second>%.4f</second></point>\n", 0.0533 * tp
+      printf "                <point><first>100</first><second>%.4f</second></point>\n", 0.1120 * tp
+      printf "                <point><first>250</first><second>%.4f</second></point>\n", 0.2060 * tp
+      printf "                <point><first>500</first><second>%.4f</second></point>\n", 0.3440 * tp
+      printf "                <point><first>1500</first><second>%.4f</second></point>\n", 0.6500 * tp
+      printf "                <point><first>4000</first><second>%.4f</second></point>\n", tp
+      printf "                <point><first>8000</first><second>%.4f</second></point>\n", tp
+      printf "            </map>\n"
+      printf "        </luxToBrightnessMapping>\n"
+      printf "    </autoBrightness>\n"
+      printf "    <lightSensor>\n"
+      printf "        <type>android.sensor.light</type>\n"
+      printf "        <name>als</name>\n"
+      printf "    </lightSensor>\n"
+    }
     printf "    <screenBrightnessRampFastDecrease>0.60</screenBrightnessRampFastDecrease>\n"
     printf "    <screenBrightnessRampFastIncrease>0.60</screenBrightnessRampFastIncrease>\n"
     printf "    <screenBrightnessRampSlowDecrease>0.05</screenBrightnessRampSlowDecrease>\n"
@@ -1261,10 +1347,23 @@ gbos_hdr_displayconfig_xml() {
 # DisplayManager leaves hdrSdrRatio=NaN and SurfaceFlinger stays in ColorMode::SRGB (7) with no HDR headroom.
 gbos_hdr_displayconfig() {
   _hd_dir="${1:-/new}/vendor/etc/displayconfig"
+  _hd_vals=$(gbos_hdr_luminance_nits)
+  _hd_mx=${_hd_vals%% *}; _hd_rest=${_hd_vals#* }
+  _hd_fa=${_hd_rest%% *}; _hd_src=${_hd_rest#* }
+  GBOS_HDR_TP=$(awk -v mx="${_hd_mx:-530.095}" -v fa="${_hd_fa:-400.0}" 'BEGIN {
+    if (mx <= 100.0) mx = 530.095
+    if (fa <= 50.0 || fa >= mx * 0.95) fa = mx * 0.75458
+    printf "%.5f", fa / mx
+  }')
   [ -d "$_hd_dir" ] || return 0
   if [ -e "$_hd_dir/display_port_0.xml" ]; then
     command -v log >/dev/null 2>&1 && log "hook: HDR displayconfig: existing display_port_0.xml kept"
     return 0
+  fi
+  _hd_als=0
+  if { [ "${GBOS_ALS_AVAILABLE:-0}" = 1 ] || [ "${GBOS_BRIGHTNESS_SELECTED:-0}" = 1 ]; } &&
+     [ "${ADAPTIVE_BRIGHTNESS:-1}" != 0 ]; then
+    _hd_als=1
   fi
   _hd_custom_xml="${GBOS_HDR_ICC_DIR:-${G:-/gbos/gbos}}/display_port_0.xml"
   _hd_tmp=${GBOS_HDR_DC_TMP:-/tmp/gbos-displayconfig}
@@ -1277,16 +1376,13 @@ gbos_hdr_displayconfig() {
     fi
     _hd_desc="custom $_hd_custom_xml"
   else
-    _hd_res=$(gbos_hdr_resolve_nits)
-    _hd_mx=${_hd_res%% *}; _hd_rest=${_hd_res#* }
-    _hd_fa=${_hd_rest%% *}; _hd_src=${_hd_rest#* }
     if ! { rm -rf "$_hd_tmp" && mkdir -p "$_hd_tmp" && cp -a "$_hd_dir/." "$_hd_tmp/" &&
-           gbos_hdr_displayconfig_xml "$_hd_mx" "$_hd_fa" > "$_hd_tmp/display_port_0.xml" &&
+           gbos_hdr_displayconfig_xml "$_hd_mx" "$_hd_fa" "$_hd_als" > "$_hd_tmp/display_port_0.xml" &&
            chmod 0644 "$_hd_tmp/display_port_0.xml"; }; then
       command -v log >/dev/null 2>&1 && log "hook: HDR displayconfig: staging display_port_0.xml failed"
       return 1
     fi
-    _hd_desc="peak ${_hd_mx} nits, sustained SDR ${_hd_fa} nits (${_hd_src})"
+    _hd_desc="peak ${_hd_mx} nits, sustained SDR ${_hd_fa} nits (${_hd_src}, als=${_hd_als})"
   fi
   if ! mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs "$_hd_dir"; then
     command -v log >/dev/null 2>&1 && log "hook: HDR displayconfig: tmpfs mount over $_hd_dir failed"
@@ -1299,6 +1395,60 @@ gbos_hdr_displayconfig() {
   fi
   command -v log >/dev/null 2>&1 && log "hook: HDR displayconfig: display_port_0.xml installed (${_hd_desc})"
   return 0
+}
+gbos_als_sdr_displayconfig() {
+  _as_dir="${1:-/new}/vendor/etc/displayconfig"
+  _as_src="${G:-/gbos/gbos}/display/latitude7320_display_port_0.xml"
+  [ -d "$_as_dir" ] && [ ! -e "$_as_dir/display_port_0.xml" ] && [ -s "$_as_src" ] || return 0
+  _as_tmp=/tmp/gbos-sdr-displayconfig
+  if rm -rf "$_as_tmp" && mkdir -p "$_as_tmp" && cp -a "$_as_dir/." "$_as_tmp/" &&
+     cp -f "$_as_src" "$_as_tmp/display_port_0.xml" && chmod 0644 "$_as_tmp/display_port_0.xml" &&
+     mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs "$_as_dir" && cp -a "$_as_tmp/." "$_as_dir/"; then
+    command -v log >/dev/null 2>&1 && log "hook: ALS SDR displayconfig: display_port_0.xml installed"
+  else
+    umount "$_as_dir" 2>/dev/null || true
+    command -v log >/dev/null 2>&1 && log "hook: ALS SDR displayconfig: install failed"
+  fi
+}
+# With persistent HDR + HBM transitionPoint=0.75458, hwcomposer-3's linear brightness curve leaves
+# 0..0.75458 feeling too dim at the low end. Patch hwcomposer-3 with a perceptual gamma=2.0 curve
+# and bind-mount an explicit seclabel on vendor.hwcomposer-3 so init transitions cleanly.
+gbos_patch_hwc3_brightness() {
+  [ "${HDR_BRIGHTNESS_CURVE:-1}" = 0 ] && return 0
+  _phb_root="${1:-/new}"
+  _phb_tool="${G:-/gbos/gbos}/installer/bin/patch_hwc3_brightness"
+  _phb_bin="$_phb_root/vendor/bin/hw/android.hardware.composer.hwc3-service.drm"
+  _phb_stage="${GBOS_HWC_STAGE_DIR:-/dev/.gbos-hwc}"
+  [ -x "$_phb_tool" ] && [ -f "$_phb_bin" ] || return 0
+  _phb_rc=
+  for _f in "$_phb_root"/vendor/etc/init/*.rc; do
+    [ -f "$_f" ] || continue
+    if grep -Eq '^service[[:space:]]+vendor\.hwcomposer-3[[:space:]]' "$_f" 2>/dev/null; then
+      _phb_rc=$_f; break
+    fi
+  done
+  if [ -z "$_phb_rc" ]; then
+    command -v log >/dev/null 2>&1 && log "hook: HWC3 brightness patch skipped (vendor.hwcomposer-3 .rc not found)"
+    return 0
+  fi
+  if mkdir -p "$_phb_stage" &&
+     awk '
+       /^service[[:space:]]+vendor\.hwcomposer-3[[:space:]]/ { print; print "    seclabel u:r:hal_graphics_composer_default:s0"; added=1; next }
+       /^[[:space:]]*seclabel[[:space:]]/ && added { next }
+       { print }
+       END { exit !added }
+     ' "$_phb_rc" > "$_phb_stage/hwc3.rc" &&
+     chmod 0644 "$_phb_stage/hwc3.rc" &&
+     "$_phb_tool" "$_phb_bin" "$_phb_stage/hwc3-service.drm" >/dev/null 2>&1 &&
+     chmod 0755 "$_phb_stage/hwc3-service.drm" &&
+     mount --bind "$_phb_stage/hwc3.rc" "$_phb_rc" &&
+     mount --bind "$_phb_stage/hwc3-service.drm" "$_phb_bin"; then
+    command -v log >/dev/null 2>&1 && log "hook: HWC3 persistent HDR perceptual brightness curve patched (tp=${GBOS_HDR_TP:-0.75458}, rc=${_phb_rc##*/})"
+  else
+    umount "$_phb_rc" 2>/dev/null || true
+    rm -f "$_phb_stage/hwc3-service.drm" "$_phb_stage/hwc3.rc" 2>/dev/null
+    command -v log >/dev/null 2>&1 && log "hook: HWC3 brightness patch skipped (pattern mismatch or bind failed)"
+  fi
 }
 # Apply eDP linear-light BT.2020 -> Panel Primaries gamut CTM (/sys/module/xe/parameters/edp_hdr_ctm)
 # using the 3-tier cascade: HDR_GAMUT manual override -> imported .icc/.icm -> automatic TCON/EDID check.
@@ -2721,7 +2871,49 @@ $GBOS_APPCAST_START
     # KernelSU: the daemon has to be in /data/adb before the kernel's own init.rc runs it.
     start gbos_ksu
 RC
-  # Conscrypt (and identical) APEX libcrypto: the APEX is signed, so patch a copy and bind it over the
+  # Optional on-device / custom-API AI replacement for AICore (LOCAL_AI=1 in gbos.cfg; localai/README.md).
+  if [ "${LOCAL_AI:-0}" = 1 ]; then
+    n=0
+    if [ -f $G/localai/localai.apk ] && [ -f $G/localai/prep.sh ] && [ -f $G/localai/diag.sh ]; then
+      for a in /new/product/priv-app/AICorePrebuilt*/*.apk; do [ -f "$a" ] && n=$((n+1)); done
+    fi
+    if [ $n -gt 0 ]; then
+      cat >> /tmp/sysinit/gbos.rc <<RC
+
+on post-fs-data
+    exec u:r:shell:s0 root root -- /system/bin/sh /postinstall/gbos/localai/prep.sh
+
+service gbos_localaidiag /system/bin/sh /postinstall/gbos/localai/diag.sh $N
+    user root
+    group root
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
+
+service gbos_llama_server /system/bin/sh /postinstall/gbos/localai/run-llama.sh
+    user root
+    group root
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
+
+on property:sys.boot_completed=1
+    start gbos_llama_server
+    start gbos_localaidiag
+RC
+      log "hook: localai enabled (prep.sh binds gbos/localai/localai.apk over $n AICore apk in post-fs-data)"
+    else
+      log "hook: LOCAL_AI=1 but nothing to do (gbos/localai incomplete or no AICore apk under /product/priv-app)"
+    fi
+  fi
+  # NetBpfLoad writes 0 to unprivileged_bpf_disabled while loading APEX BPF programs; re-disable
+  # unprivileged BPF_PROG_LOAD/BPF_MAP_CREATE once bpfloader finishes (Spectre v2 BHB mitigation).
+  cat >> /tmp/sysinit/gbos.rc <<'RC'
+
+on property:bpf.progs_loaded=1
+    write /proc/sys/kernel/unprivileged_bpf_disabled 2
+RC
+    # Conscrypt (and identical) APEX libcrypto: the APEX is signed, so patch a copy and bind it over the
   # original once apexd has activated every APEX (init.rc's "wait_for_prop apexd.status activated" is in
   # on post-fs-data, before zygote-start). See apex_patch.sh.
   if [ -f $G/apex_patch.sh ] && [ "$(grep -c '^    wait_for_prop apexd.status activated$' /tmp/sysinit/hw/init.rc)" = 1 ]; then
@@ -2817,6 +3009,9 @@ if gbos_gpu_has_hdr_display; then
   command -v log >/dev/null 2>&1 && log "hook: HDR display detected on xe (mode=$HDR_DISPLAY, enabling WCG + HDR + COLOR_PIPELINE properties)"
   gbos_hdr_displayconfig "${NEWROOT:-/new}" || true
   gbos_hdr_apply_gamut || true
+  [ "$GPU_HDR_DYNAMIC" != 1 ] && { gbos_patch_hwc3_brightness "${NEWROOT:-/new}" || true; }
+elif [ "${GBOS_ALS_AVAILABLE:-0}" = 1 ] && [ "${ADAPTIVE_BRIGHTNESS:-1}" != 0 ]; then
+  gbos_als_sdr_displayconfig "${NEWROOT:-/new}" || true
 fi
 GPU_XE_NO_HDR=0
 if [ "${HDR_DISPLAY:-0}" != 0 ] && [ "${GPU_SW:-0}" != 1 ] && [ "$GPU_HDR" != true ] && gbos_gpu_cards 2>/dev/null | awk '$2 == "xe" { found=1 } END { exit !found }'; then

@@ -56,6 +56,14 @@ OVERRIDES = {
     # (upstream's mechanism, no kernel source patch needed).
     'KSU': 'y',
     'KSU_X86_PATCH_SYSCALL_DISPATCHER': 'y',
+    # Disable unprivileged eBPF by default (kernel.unprivileged_bpf_disabled=2): mitigates
+    # Spectre v2 BHB attacks on eIBRS CPUs and eliminates the early-boot pr_err warning.
+    # Android's privileged bpfloader/netd retains CAP_BPF/CAP_SYS_ADMIN.
+    'BPF_UNPRIV_DEFAULT_OFF': 'y',
+    # Power saving: enable lazy RCU callback batching (rcutree.enable_rcu_lazy=1) and
+    # power-efficient workqueues (workqueue.power_efficient=1) by default for deeper package C-states.
+    'RCU_LAZY_DEFAULT_OFF': 'n',
+    'WQ_POWER_EFFICIENT_DEFAULT': 'y',
 }
 
 # Generic Intel gen6+ laptop support (kernel #31). Everything is a module, loaded at boot by modalias coldplug
