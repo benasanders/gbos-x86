@@ -192,10 +192,10 @@ OPEN_ALPHA_CFG="THERMAL_HAL=0"
 # modules, r5's plus the 7320's camera/PMIC drivers (TPS68470, INT3472, IPU6, OV5675/OV8856, DW9714), USB-C (ucsi_acpi), HDCP
 # (mei_hdcp), intel_pmc_core/PMT, rtw89_8852bt(e), soc_button_array, amd-pmc and mwifiex_sdio. r5 (kernel #42) has no clk-tps68470,
 # and on a Latitude 7320 hwdetect.sh then loaded no driver at all (no i915: black screen, SurfaceFlinger "no suitable EGLConfig").
-REL=https://github.com/linuxkid473/gbos-x86/releases/download/v43   # release v43: upload build/dl/$MODS
-MODS=gbos86-modules-6.18.21-gbos-whl-r7.tar.xz;            MODS_SHA=4da2ab0299d308fcef6e4ec899c6b4c27fd15612ac32b3253ac118b9a673f054
-REL_FW=https://github.com/linuxkid473/gbos-x86/releases/download/v35
-FW=gbos86-firmware-12dfe670-sof2026.09.2-r4.tar.xz;        FW_SHA=8ad4ce620194e6555fe747bff95eb75b74c3c8f198ff7e3d5280c02f37bb1463
+REL=https://github.com/benasanders/gbos-x86/releases/download/fork-assets
+MODS=gbos86-modules-6.18.21-gbos-whl-fork-r1.tar.xz;        MODS_SHA=612411bcff99ef9e10969378034267b3adaab2f7098339c2cc3328db7a194168
+REL_FW=https://github.com/benasanders/gbos-x86/releases/download/fork-assets
+FW=gbos86-firmware-fork-r1.tar.xz;                          FW_SHA=566c924a6d5da0a3205dd6f1dea9c43efd595ce6e4c97addd0ad6aa8d21bf25e
 # KernelSU's userspace (the kernel part is built into the kernel, see kernel/kernelsu/): the manager app and the daemon.
 # The kernel only accepts a manager APK with the official signing certificate, so the release APK is used, not a Play Store copy.
 REL_KSU=https://github.com/tiann/KernelSU/releases/download/v3.3.1
@@ -204,8 +204,8 @@ KSUD=ksud-x86_64-linux-android;                             KSUD_SHA=5324a1e8f2f
 # The gbOS86 Updater app (updater-app/): over-the-air system updates (docs/system-update.md). The APK is built by updater-app/build.sh and
 # signed with the project's app key (never committed); release updater-r1 holds the signed build, so images built here get it too.
 # A build you made yourself (usb/gbos86-updater.apk present) is left alone.
-REL_UPD=https://github.com/linuxkid473/gbos-x86/releases/download/updater-r1
-UPD=gbos86-updater-2.0.apk;                                 UPD_SHA=8c5b37d921031300b92648671ca81f43eddb7a67fb395fc2c37ffc7ec235ecd8
+REL_UPD=https://github.com/benasanders/gbos-x86/releases/download/updater-apks
+UPD=gbos86-updater-c93cb7988154.apk;                        UPD_SHA=4d9808c337871fff5be4388f66d50871008545104a39cdf4047a8c164fd4307c
 # Open thermal HAL (thermal/, Open-Source Reimplementation Alpha option): a prebuilt binary from release thermal-r1, pinned by sha256, so the
 # option needs no NDK. GBOS_THERMAL_BUILD=1 builds it from source instead (thermal/fetch_ndk.sh + thermal/build.sh). A usb/gbos_thermal_hal
 # you built yourself is left alone.

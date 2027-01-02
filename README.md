@@ -1,3 +1,30 @@
+> **Note — Working Fork of [`linuxkid473/gbos-x86`](https://github.com/linuxkid473/gbos-x86)**
+>
+> This is my personal working fork of upstream [`linuxkid473/gbos-x86`](https://github.com/linuxkid473/gbos-x86), focused on bringing the **Dell XPS 13 9350 (Intel Core Ultra Series 2 / Lunar Lake)** as close as possible to a complete, native Googlebook OS experience (HDR10 OLED, Xe2 PSR2, `S0i2.2` sleep, Hybrid EAS, IPU7 webcam, Goodix fingerprint, SoundWire audio, and opt-in on-device Intel NPU AI). Generalized fixes and hardware enablement are pushed upstream via PRs whenever they can help other machines, while `main` here carries my machine-targeted defaults and experimental/in-progress features.
+>
+> **Fork-specific documentation:**
+> - [`docs/xps-13-9350.md`](docs/xps-13-9350.md) — Intel Lunar Lake & Dell XPS 13 9350 hardware & build guide
+> - [`docs/hdr-display.md`](docs/hdr-display.md) — HDR10 enablement & 3-tier color/luminance calibration (`EDID` -> `.icc`/`.icm` -> `gbos.cfg`)
+> - [`docs/ipu7-webcam.md`](docs/ipu7-webcam.md) — Building and enabling the Intel IPU7 / IPU7.5 webcam pack (`root.tgz`)
+> - [`localai/README.md`](localai/README.md) — Opt-in on-device Intel NPU Local AI replacement for AICore (`LOCAL_AI=1`)
+>
+> **Switching to this fork to test (from an existing gbOS86 install):**
+> 1. Trust this fork's OTA signing key once (from `adb shell` or a root shell on the laptop):
+>    ```sh
+>    su -c 'curl -sSL https://raw.githubusercontent.com/benasanders/gbos-x86/main/usb/sysupdate.pub -o /dev/gbos-rw/stick/gbos/sysupdate.pub && sync'
+>    ```
+> 2. Open **gbOS86 Updater** -> **Settings -> General -> Update source** -> set to **`benasanders/gbos-x86`**, then check for updates and install. *(If UEFI Secure Boot is enabled with your own key, disable it or re-sign `BOOTX64.EFI` before rebooting.)*
+>
+> **Reverting to upstream when testing finishes:**
+> 1. Restore upstream's OTA signing key:
+>    ```sh
+>    su -c 'curl -sSL https://raw.githubusercontent.com/linuxkid473/gbos-x86/main/usb/sysupdate.pub -o /dev/gbos-rw/stick/gbos/sysupdate.pub && sync'
+>    ```
+> 2. In **gbOS86 Updater** -> **Settings -> General -> Update source**, change it back to **`linuxkid473/gbos-x86`**.
+> 3. Install the next upstream release in the Updater (or update immediately using an upstream USB stick via **Menu 1: Update**). Note that if this fork's update number (`seq`) is newer than the current upstream release, use an upstream USB stick (**Menu 1: Update**) to move back right away.
+
+---
+
 <p align="center"><img src="docs/banner.png" alt="gbOS86: GooglebookOS for Non-Google PCs" width="820"></p>
 
 <p align="center"><b>Run Google's Googlebook OS on the laptop you already own.</b></p>
@@ -25,7 +52,6 @@ One program that checks your computer, builds the image and writes it to a USB s
 |---|---|
 | **Windows** | [gbos86-builder-windows.zip](https://github.com/linuxkid473/gbos-x86/releases/download/usb-maker/gbos86-builder-windows.zip) |
 | **Mac** (Apple Silicon) | [gbos86-builder-mac.zip](https://github.com/linuxkid473/gbos-x86/releases/download/usb-maker/gbos86-builder-mac.zip) |
-| **Mac** (Intel) | [gbos86-builder-mac-intel.zip](https://github.com/linuxkid473/gbos-x86/releases/download/usb-maker/gbos86-builder-mac-intel.zip) |
 | **Linux** (x86-64) | [gbos86-builder-linux.tar.gz](https://github.com/linuxkid473/gbos-x86/releases/download/usb-maker/gbos86-builder-linux.tar.gz) |
 
 Nothing else to install: no Docker, WSL, Python or git.
@@ -57,17 +83,8 @@ want to leave the laptop's disk alone.
 
 <p align="center"><img src="docs/usb-maker.png" alt="The USB maker asking what the stick should do" width="620"></p>
 
-**2. Start the laptop from it.** Plug the stick in and press the boot menu key as the laptop starts (often F12, F9 or Esc). Then
-pick a button by touch, or with the keyboard.
-
-<details>
-<summary><b>Secure Boot</b> (new): leave it on, or turn it off</summary>
-
-Turning Secure Boot off in the firmware settings is still the simplest. To leave it on, the first start shows `bad shim signature`
-and then a blue screen: press a key, choose **Enroll key from disk**, pick `gbos86.cer` on the EFI volume, and reboot. Once is enough.
-Dual-boot installs still need it off. It has only been tested in a virtual machine: [what it does and doesn't protect](docs/secure-boot.md).
-
-</details>
+**2. Start the laptop from it.** Turn Secure Boot off in the firmware settings, plug the stick in, and press the boot menu key as
+the laptop starts (often F12, F9 or Esc).
 
 **3. Look around.** In the gbOS86 menu, choose **Live from USB**. Check your Wi-Fi, sound and touchpad. When you're ready,
 start from the stick again and choose **Install**.
