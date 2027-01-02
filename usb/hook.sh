@@ -3124,9 +3124,9 @@ esac
   # Read by optimize.sh (gbos_power_save): POWER_SAVE=1 enables PCIe ASPM powersupersave + PCI/USB runtime PM.
   [ "${POWER_SAVE:-0}" = 1 ] && echo "ro.gbos.power_save=1"
   # Read by optimize.sh / desk-swipe.sh for DEFAULT_DESKS, DESK_ANIM_STIFFNESS, DESK_SWIPE.
-  case "${DEFAULT_DESKS:-}" in [2-9]) echo "ro.gbos.default_desks=${DEFAULT_DESKS}" >> /tmp/vprop ;; esac
-  case "${DESK_ANIM_STIFFNESS:-}" in [3-9][0-9][0-9]|[1-4][0-9][0-9][0-9]|5000) echo "ro.gbos.desk_anim_stiffness=${DESK_ANIM_STIFFNESS}" >> /tmp/vprop ;; esac
-  case "${DESK_SWIPE:-0}" in 1|natural|traditional) echo "ro.gbos.desk_swipe=${DESK_SWIPE}" >> /tmp/vprop ;; esac
+  case "${DEFAULT_DESKS:-}" in [2-9]) echo "ro.gbos.default_desks=${DEFAULT_DESKS}" ;; esac
+  case "${DESK_ANIM_STIFFNESS:-}" in [3-9][0-9][0-9]|[1-4][0-9][0-9][0-9]|5000) echo "ro.gbos.desk_anim_stiffness=${DESK_ANIM_STIFFNESS}" ;; esac
+  case "${DESK_SWIPE:-0}" in 1|natural|traditional) echo "ro.gbos.desk_swipe=${DESK_SWIPE}" ;; esac
     # Read by optimize.sh (gbos_touchpad_defaults): TOUCHPAD_DEFAULTS=0 keeps Google's touchpad defaults.
   [ "${TOUCHPAD_DEFAULTS:-1}" = 0 ] && echo "ro.gbos.touchpad_defaults=0"
   if [ "$GPU_SW" = 1 ]; then
